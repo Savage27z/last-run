@@ -53,7 +53,8 @@ export class Interface {
         back.hidden = true;
         panel.hidden = false;
         this.onPaper();
-        panel.querySelector<HTMLElement>('[data-close]')!.onclick = () => {
+        const close = panel.querySelector<HTMLElement>('[data-close]');
+        if (close) close.onclick = () => {
           panel.hidden = true;
           back.hidden = false;
           this.onPaper();
@@ -220,7 +221,7 @@ export class Interface {
   }
 
   /** Shows the ticket. Resolves with what to do next. */
-  end(outcome: Outcome, stampSound: () => void): Promise<'again' | 'change'> {
+  end(outcome: Outcome, stampSound: () => void, again = true): Promise<'again' | 'change'> {
     this.hud.hidden = true;
     this.touchVisible(false);
     $('verdict').textContent = outcome.verdict;
@@ -234,13 +235,15 @@ export class Interface {
     stamp.classList.remove('hit');
     after.classList.remove('on');
     $('end').hidden = false;
+    $('again').hidden = !again;
+    $('change').textContent = again ? 'Change the table' : 'Leave the table';
     setTimeout(() => {
       stamp.classList.add('hit');
       stampSound();
     }, 1900);
     setTimeout(() => {
       after.classList.add('on');
-      $('again').focus({ preventScroll: true });
+      (again ? $('again') : $('change')).focus({ preventScroll: true });
     }, 2600);
     return new Promise((resolve) => {
       const done = (choice: 'again' | 'change') => () => {

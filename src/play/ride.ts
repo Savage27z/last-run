@@ -31,6 +31,27 @@ export function seatTable(world: World, strangers: Persona[]): Role[] {
   return ['player', ...order];
 }
 
+/** What a networked ride needs from the room: which seat is mine, who the others are, and the actions to replay. */
+export interface RideNet {
+  seat: number;
+  seed: number;
+  names: string[];
+  send: (type: ActionType) => void;
+  onAction: (handler: (seat: number, type: ActionType) => void) => void;
+}
+
+/** Seats for a networked ride: the local player at their own seat, strangers in the rest. */
+function netRoles(world: World, count: number, mine: number): Role[] {
+  const others: Persona[] = ['gambler', 'widow', 'kid'];
+  let next = 0;
+  const roles: Role[] = Array.from({ length: count }, (_, i) => (i === mine ? 'player' : others[next++]!));
+  world.clearSeats();
+  world.seat('player', 'south');
+  const places = LAYOUT[count - 1]!;
+  let at = 0;
+  for (const role of roles) if (role !== 'player') world.seat(role, places[at++]!);
+  return roles;
+}
 export interface RideResult {
   loser: number;
   roles: Role[];
@@ -53,10 +74,18 @@ export class Ride {
   private over = false;
   private first = true;
 
-  constructor(private world: World, private clock: Clock, private ui: Interface, private sound: Sound, private view: View, private input: Input, table: Table) {
-    this.roles = seatTable(world, table.strangers);
-    const players: Player[] = this.roles.map((role) => (role === 'player' ? { name: table.name, kind: 'human' } : { name: NAMES[role], kind: 'ai', persona: role }));
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  constructor(private world: World, private clock: Clock, private ui: Interface, private sound: Sound, private view: View, private input: Input, table: Table, private net: RideNet | null = null) {
+    if (this.net) {
+      this.roles = netRoles(world, this.net.names.length, this.net.seat);
+      this.net.onAction((seat, type) => {
+        this.inbox.push({ seat, type });
+        this.waking?.();
+        this.waking = null;
+      });
+    } else this.roles = seatTable(world, table.strangers);
+    const players: Player[] = this.roles.map((role, seat) =>
+      this.net ? { name: this.net.names[seat] ?? 'Passenger', kind: 'human' } : role === 'player' ? { name: table.name, kind: 'human' } : { name: NAMES[role], kind: 'ai', persona: role });
+    const seed = this.net ? this.net.seed : crypto.getRandomValues(new Uint32Array(1))[0]!;
     this.state = createGame({ players, chambers: table.chambers, bullets: table.bullets, seed });
     this.rng = seedRng(seed ^ 0x5bd1e995);
     world.revolver.setChambers(table.chambers);
@@ -76,7 +105,21 @@ export class Ride {
   }
 
   private do(type: ActionType) {
-    this.state = applyAction(this.state, { type, seat: this.state.activeSeat });
+    const seat = this.state.activeSeat;
+    this.state = applyAction(this.state, { type, seat });
+    if (this.net && type !== 'pass' && seat === this.net.seat) this.net.send(type);
+  }
+
+  private inbox: { seat: number; type: ActionType }[] = [];
+  private waking: (() => void) | null = null;
+
+  /** Waits for the player in `seat` to take their next step. */
+  private async nextAction(seat: number): Promise<ActionType> {
+    while (true) {
+      const at = this.inbox.findIndex((entry) => entry.seat === seat);
+      if (at >= 0) return this.inbox.splice(at, 1)[0]!.type;
+      await new Promise<void>((wake) => (this.waking = wake));
+    }
   }
 
   private calm(c: Character) {
@@ -97,8 +140,12 @@ export class Ride {
     this.speakFor(this.pickOne(this.others), 'arrive');
     await clock.wait(3.4);
     while (!this.over) {
-      if (this.roles[this.state.activeSeat] === 'player') await this.humanTurn();
-      else await this.strangerTurn(this.roles[this.state.activeSeat] as Persona);
+      const seat = this.state.activeSeat;
+      if (this.net) {
+        if (seat === this.net.seat) await this.humanTurn();
+        else await this.remoteTurn(seat);
+      } else if (this.roles[seat] === 'player') await this.humanTurn();
+      else await this.strangerTurn(this.roles[seat] as Persona);
       if (!this.over) await this.betweenTurns();
     }
     return { loser: this.state.loserSeat!, roles: this.roles, state: this.state };
@@ -319,6 +366,57 @@ export class Ride {
     await clock.wait(0.4);
     this.speakFor(persona, 'pass', plan.talkative * 0.45);
     c.face.expression = persona === 'gambler' ? 'smirk' : 'neutral';
+  }
+
+  /** Someone else's turn, replayed as their actions arrive. */
+  private async remoteTurn(seat: number) {
+    const { clock, world, view, sound } = this;
+    const role = this.roles[seat]!;
+    const c = world.cast[role];
+    for (const other of this.roles) if (other !== role) this.look(other, world.gun.pose.position, 60);
+    let act = await this.nextAction(seat);
+    if (act === 'pickUp') {
+      await this.pickUp(c, 0.9);
+      act = await this.nextAction(seat);
+    }
+    if (act === 'spin') {
+      await this.spin(c, rand(3, 5));
+      act = await this.nextAction(seat);
+    }
+    if (act === 'raise') {
+      this.do('raise');
+      view.suggest(c.headPosition, 0.8);
+      this.look(role, view.eye, 30);
+      c.tremble = 0.35;
+      c.breathing = 26;
+      sound.cloth();
+      await world.gun.move(raisedBy(c), 1.35);
+      this.duck(0.45);
+      sound.heart = 0.25;
+      await clock.wait(rand(1.2, 2.6));
+      act = await this.nextAction(seat);
+    }
+    if (act !== 'pull') return;
+    const squeeze = (k: number) => {
+      world.revolver.pull = c.triggerPull = k;
+      sound.strain(k);
+    };
+    await clock.tween(rand(1.1, 1.9), squeeze, (t) => (t < 0.35 ? t * 1.4 : 0.49 + ((t - 0.35) / 0.65) ** 1.4 * 0.51));
+    if (this.fire(c)) return;
+    sound.heart = 0;
+    this.duck(0);
+    await clock.wait(0.55);
+    c.face.expression = 'relief';
+    c.breathing = 24;
+    c.headDip = 0.14;
+    sound.breathe(false, 0.09, 1.2);
+    await clock.wait(0.7);
+    c.tremble *= 0.5;
+    await this.lower(c);
+    c.headDip = 0;
+    c.breathing = 17;
+    await clock.wait(0.4);
+    c.face.expression = 'neutral';
   }
 
   private async humanTurn() {

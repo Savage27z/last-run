@@ -7,9 +7,10 @@ import { Stage } from './engine/stage';
 import { LINES, type Persona } from './game';
 import { onDisplay } from './play/gunrig';
 import { Input } from './play/input';
-import { leaveEmptyChair, NAMES, Ride, seatTable, stationAt } from './play/ride';
+import { leaveEmptyChair, NAMES, Ride, seatTable, stationAt, type RideNet } from './play/ride';
 import { View } from './play/view';
 import { MODELS, World } from './play/world';
+import { Friends, type Session } from './ui/friends';
 import { Interface, type Table } from './ui/ui';
 
 const ui = new Interface();
@@ -35,6 +36,7 @@ async function boot() {
   input.onTurn = (dx, dy) => view.turn(dx, dy);
   input.onPoint = (x, y) => view.point(x, y);
 
+  const friends = new Friends(() => ui.table().name, () => {});
   let ride: Ride | null = null;
   let paused = false;
   let playing = false;
@@ -108,13 +110,13 @@ async function boot() {
   };
 
   /** One ride, from the rounds going in to the ticket. */
-  const board = async (table: Table): Promise<'again' | 'change'> => {
+  const board = async (table: Table, rideNet: RideNet | null = null): Promise<'again' | 'change'> => {
     ui.black(true, 0.5);
     input.start();
     playing = true;
     await clock.wait(0.7);
     reset();
-    ride = new Ride(world, clock, ui, sound, view, input, table);
+    ride = new Ride(world, clock, ui, sound, view, input, table, rideNet);
     view.sitDown();
     await clock.wait(0.6);
     ui.hud.hidden = false;
@@ -163,16 +165,42 @@ async function boot() {
     return ui.end(
       { verdict: lost ? 'This was your stop.' : 'You are still on the train.', name, station: stationAt(turns + 1), table, turns, number: record.rides },
       () => sound.stamp(),
+      rideNet === null,
     );
   };
 
+  /** A networked ride: the same table, with each human seat driven by the person in it. */
+  const friendsBoard = async (session: Session) => {
+    const { net, chambers, bullets, seed } = session;
+    const names = net.names.map((n) => n || 'Passenger');
+    const rideNet: RideNet = {
+      seat: net.seat,
+      seed,
+      names,
+      send: (type) => net.send({ t: 'act', type }),
+      onAction: (handler) => {
+        net.onMessage = (from, msg) => {
+          if (msg.t !== 'act') return;
+          const seat = net.members.findIndex((m) => m.id === from);
+          if (seat >= 0) handler(seat, msg.type as Parameters<typeof handler>[1]);
+        };
+      },
+    };
+    try {
+      await board({ name: names[net.seat] ?? 'Passenger', strangers: [], chambers, bullets }, rideNet);
+    } finally {
+      net.close();
+    }
+  };
+
+  const fast = import.meta.env.DEV && new URLSearchParams(location.search).has('fast');
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     const real = Math.min(1, (now - last) / 1000);
     last = now;
     if (paused || document.hidden) return;
-    const dt = Math.min(real, 1 / 20);
+    const dt = Math.min(real, fast ? 0.34 : 1 / 20);
     clock.tick(dt);
     ride?.update(dt);
     const heads = Object.values(world.cast).filter((c) => c.group.visible && c.role !== 'player').map((c) => c.headPosition);
@@ -202,9 +230,13 @@ async function boot() {
     reset();
     showTable(ui.table());
     view.cut([1.02, 1.62, 1.5], [-0.38, 0.9, -0.25], 44, 0.09);
-    const table = await ui.menu();
+    const choice = await Promise.race([
+      ui.menu().then((table) => ({ table, session: null })),
+      friends.wait().then((session) => ({ table: null, session })),
+    ]);
     try {
-      while ((await board(table)) === 'again');
+      if (choice.session) await friendsBoard(choice.session);
+      else while ((await board(choice.table!)) === 'again');
     } catch (error) {
       if (!(error instanceof Cancelled)) throw error;
     }
