@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LAST STOP: rules bench</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/bench/bench.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Last Stop <small>rules bench</small></h1>
+
+      <form id="setup">
+        <label>Your name <input name="name" value="You" maxlength="24" /></label>
+        <label>Players <select name="players"><option>2</option><option>3</option><option>4</option></select></label>
+        <label>Chambers <select name="chambers"><option>6</option><option>8</option></select></label>
+        <label>Bullets <select name="bullets"><option>1</option><option>2</option><option>3</option></select></label>
+        <label>Seed <input name="seed" placeholder="random" /></label>
+        <button>New game</button>
+      </form>
+
+      <ol id="seats"></ol>
+
+      <section id="turn">
+        <p id="status" aria-live="polite"></p>
+        <button id="act"></button>
+        <label><input type="checkbox" id="reveal" /> Show the cylinder (cheat)</label>
+        <p id="cylinder"></p>
+      </section>
+
+      <div id="columns">
+        <section>
+          <h2>Log</h2>
+          <ol id="log"></ol>
+        </section>
+        <section>
+          <h2>Odds check</h2>
+          <p>Plays 100,000 turns with the settings of the current game.</p>
+          <button id="simulate">Run</button>
+          <p id="simulation" aria-live="polite"></p>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/bench/main.ts"></script>
+  </body>
+</html>

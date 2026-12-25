@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LAST STOP</title>
+    <meta name="description" content="Strangers, one table, one revolver, and a night train that never stops." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2317100b'/%3E%3Cpath d='M4 10h24v4a2.5 2.5 0 0 0 0 5v4H4v-4a2.5 2.5 0 0 0 0-5z' fill='%23d8b374'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="stage"></div>
+
+    <div id="hud" hidden>
+      <div id="dot"></div>
+      <div id="prompt"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle id="ring" cx="22" cy="22" r="19" pathLength="1" /></svg><span id="prompt-text"></span></div>
+      <p id="subtitle" aria-live="polite"><b></b><span></span></p>
+      <p id="station"><b></b><span></span></p>
+      <div id="touch" hidden>
+        <button type="button" id="lean">Lean in</button>
+        <button type="button" id="pausebtn">Pause</button>
+      </div>
+    </div>
+
+    <div id="black"></div>
+
+    <section id="loading">
+      <h1>Last Stop</h1>
+      <div id="bar"><i></i></div>
+      <p id="loading-text">Coupling the carriages</p>
+      <button id="board" class="main" hidden>Come aboard</button>
+    </section>
+
+    <section id="menu" class="panel" hidden>
+      <h1>Last Stop</h1>
+      <form id="lobby">
+        <label class="field">Name on the ticket<input name="name" maxlength="18" autocomplete="off" spellcheck="false" /></label>
+        <fieldset>
+          <legend>Who is at the table</legend>
+          <label class="who"><input type="checkbox" name="who" value="gambler" /><span><b>The Gambler</b>Quick hands. Never stops talking.</span></label>
+          <label class="who"><input type="checkbox" name="who" value="widow" /><span><b>The Widow</b>Slow, certain, and watching you.</span></label>
+          <label class="who"><input type="checkbox" name="who" value="kid" /><span><b>The Kid</b>Got on the wrong train.</span></label>
+        </fieldset>
+        <div class="pair">
+          <fieldset class="pick"><legend>Chambers</legend><label><input type="radio" name="chambers" value="6" /><span>6</span></label><label><input type="radio" name="chambers" value="8" /><span>8</span></label></fieldset>
+          <fieldset class="pick"><legend>Rounds</legend><label><input type="radio" name="bullets" value="1" /><span>1</span></label><label><input type="radio" name="bullets" value="2" /><span>2</span></label><label><input type="radio" name="bullets" value="3" /><span>3</span></label></fieldset>
+        </div>
+        <p id="odds"></p>
+        <button class="main">Take your seat</button>
+      </form>
+      <footer>
+        <button type="button" data-open="settings">Settings</button>
+        <button type="button" data-open="credits">Credits</button>
+        <span id="record"></span>
+      </footer>
+      <p class="note">A work of fiction.</p>
+    </section>
+
+    <section id="pause" class="panel" hidden>
+      <h2>Paused</h2>
+      <button class="main" id="resume">Back to the table</button>
+      <button type="button" data-open="settings">Settings</button>
+      <button type="button" id="leave">Leave the train</button>
+      <dl>
+        <dt>Mouse</dt><dd>Look around</dd>
+        <dt>Click or Space</dt><dd>Pick up, spin, raise, pass</dd>
+        <dt>Hold click or Space</dt><dd>Pull the trigger</dd>
+        <dt>Right click or F</dt><dd>Lean in</dd>
+        <dt>Esc or P</dt><dd>Pause</dd>
+        <dt>Touch</dt><dd>Drag to look, tap to act, hold still to pull</dd>
+      </dl>
+    </section>
+
+    <section id="settings" class="panel" hidden>
+      <h2>Settings</h2>
+      <label class="field">Volume<input type="range" name="volume" min="0" max="1" step="0.05" /></label>
+      <label class="field">Mouse sensitivity<input type="range" name="sensitivity" min="0.3" max="2.5" step="0.1" /></label>
+      <fieldset class="pick"><legend>Picture quality</legend><label><input type="radio" name="quality" value="low" /><span>Low</span></label><label><input type="radio" name="quality" value="medium" /><span>Medium</span></label><label><input type="radio" name="quality" value="high" /><span>High</span></label></fieldset>
+      <label class="check"><input type="checkbox" name="subtitles" />Subtitles</label>
+      <label class="check"><input type="checkbox" name="calmLights" />Reduce flickering lights</label>
+      <button class="main" data-close>Done</button>
+    </section>
+
+    <section id="credits" class="panel" hidden>
+      <h2>Credits</h2>
+      <p>Characters and seated animation: Microsoft Rocketbox, &copy; 2020 Microsoft, MIT licence.</p>
+      <p>Textures, furniture, props and lighting: Poly Haven, CC0.</p>
+      <p>Typefaces: Limelight and Jost, SIL Open Font Licence. Special Elite, Apache Licence 2.0.</p>
+      <p>Built with three.js and postprocessing. The revolver, the carriage and every sound were made for this game.</p>
+      <button class="main" data-close>Done</button>
+    </section>
+
+    <section id="end" hidden>
+      <p id="verdict"></p>
+      <div id="ticket">
+        <div id="stub"><span>Night Service</span><b id="t-no"></b></div>
+        <div id="face">
+          <header><span>Single</span><span>No return</span></header>
+          <p class="line">Passenger<b id="t-name"></b></p>
+          <p class="line">From<b>Harrow Vale</b></p>
+          <p class="line">To<b id="t-to"></b></p>
+          <p class="line">Cylinder<b id="t-gun"></b></p>
+          <p class="line">Turns survived<b id="t-turns"></b></p>
+          <div id="stamp">Last Stop</div>
+        </div>
+      </div>
+      <div id="after"><button class="main" id="again">Ride again</button><button id="change">Change the table</button></div>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
